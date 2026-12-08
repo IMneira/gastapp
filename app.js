@@ -110,6 +110,7 @@ function vistaAjustes() {
   return `
     <h3>Conexión con Gmail</h3>
     <label>Client ID de Google (OAuth)<input id="clientId" value="${esc(st.config.clientId)}" placeholder="xxxx.apps.googleusercontent.com"></label>
+    ${st.config.clientId ? `<p class="vacio">ID en uso: termina en <b>…${esc(st.config.clientId.slice(-40))}</b> (${st.config.clientId.length} caracteres)</p>` : ''}
     <label>Búsqueda en Gmail<input id="query" value="${esc(st.config.query)}"></label>
     <h3>Nombres de tus tarjetas</h3>
     ${detectadas.map(t => `<label>****${t}<input data-tarjeta="${t}" value="${esc(st.config.tarjetas[t] || '')}" placeholder="Ej: Visa, Mastercard"></label>`).join('') || '<p class="vacio">Aparecerán aquí cuando lleguen compras.</p>'}
@@ -142,7 +143,9 @@ document.addEventListener('click', e => {
     case 'apartar': st.apartados[st.dia] ? delete st.apartados[st.dia] : (st.apartados[st.dia] = true); guardar(); return render();
     case 'sync': return sincronizar();
     case 'guardarCfg': {
-      st.config.clientId = $('#clientId').value.trim();
+      const id = limpiarClientId($('#clientId').value);
+      if (id && !CLIENT_ID_OK.test(id)) { toast('Ese Client ID no tiene el formato esperado (números-letras.apps.googleusercontent.com)'); return; }
+      st.config.clientId = id;
       st.config.query = $('#query').value.trim();
       document.querySelectorAll('[data-tarjeta]').forEach(i => { st.config.tarjetas[i.dataset.tarjeta] = i.value.trim(); });
       const n = $('#nueva').value.trim(); if (/^\d{4}$/.test(n)) st.config.tarjetas[n] ??= '';
@@ -161,15 +164,21 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => { if (e.target.id === 'dia') { st.dia = e.target.value || hoyISO(); render(); } });
 
 // ---------- Gmail ----------
+const CLIENT_ID_OK = /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/;
+// Quita espacios, saltos de línea y caracteres invisibles que a veces se cuelan al copiar desde el teléfono.
+function limpiarClientId(v) { return String(v || '').replace(/[\s\u200B-\u200F\u2060\uFEFF]/g, ''); }
 let tokenClient, token;
 function pedirToken() {
   return new Promise((ok, err) => {
-    if (!st.config.clientId) return err(new Error('Falta el Client ID en Ajustes.'));
+    st.config.clientId = limpiarClientId(st.config.clientId);
+    if (!st.config.clientId) return err(new Error('Falta el Client ID en Ajustes (toca Guardar después de pegarlo).'));
+    if (!CLIENT_ID_OK.test(st.config.clientId)) return err(new Error('El Client ID guardado no tiene el formato correcto. Revísalo en Ajustes.'));
     if (!window.google?.accounts?.oauth2) return err(new Error('No cargó el inicio de sesión de Google. Revisa tu conexión.'));
     tokenClient = google.accounts.oauth2.initTokenClient({
       client_id: st.config.clientId,
       scope: 'https://www.googleapis.com/auth/gmail.readonly',
       callback: r => r.error ? err(new Error(r.error)) : ok(token = r.access_token),
+      error_callback: e => err(new Error('Inicio de sesión cancelado o bloqueado: ' + (e.type || e.message || 'error'))),
     });
     tokenClient.requestAccessToken({ prompt: token ? '' : undefined });
   });

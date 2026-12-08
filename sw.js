@@ -1,4 +1,4 @@
-const C = 'gastapp-v1';
+const C = 'gastapp-v2';
 const ARCHIVOS = ['./', 'index.html', 'app.js', 'parser.js', 'manifest.json', 'icon.svg'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(ARCHIVOS))));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k))))));
