@@ -1,6 +1,6 @@
 // GastApp: todo se guarda en este dispositivo (localStorage). Nada sale a otro servidor
 // salvo las llamadas de lectura a la API de Gmail con tu propia sesión de Google.
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.3.0';
 const LS = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
@@ -36,7 +36,8 @@ const st = {
   abiertas: new Set(),
   sync: { activo: false, paso: '', error: '' },
   ia: { activo: false, msg: '' },
-  grafico: 'todo',                    // credito | cuenta | todo
+  grafico: 'todo',
+  ajuste: null,                       // subpantalla abierta en Ajustes                    // credito | cuenta | todo
 };
 function guardar() {
   LS.set('cfg', st.config); LS.set('movs', st.movs);
@@ -308,57 +309,92 @@ function vistaCuenta() {
   return html;
 }
 
+const SUBAJUSTES = { tarjetas: 'Tarjetas', google: 'Cuenta Google', ia: 'Categorías con IA', datos: 'Datos y privacidad' };
 function vistaAjustes() {
-  const c = st.config, ts = tarjetas();
+  if (st.ajuste && SUBAJUSTES[st.ajuste]) return subAjuste(st.ajuste);
+  const c = st.config, ts = tarjetas(), r = resumenCategorias();
   const conectado = c.clientId && !c.desconectado && c.lastSync;
+  const nombres = ts.map(t => nombreTarjeta(t)).join(', ');
+  const fila = (k, icono, sub, extra = '') => `<button class="menu-item" data-a="sub" data-s="${k}">
+    <span class="menu-icon ${k}">${ICONOS[icono]}</span>
+    <span class="menu-text"><span>${SUBAJUSTES[k]}</span><small>${sub}</small></span>${extra}<span class="menu-chev">${ICONOS.chevR}</span></button>`;
   return titulo('Ajustes') + `
-  <h2 class="group-title">Tarjetas</h2>
-  <div class="group">
-    ${ts.map(t => `<div class="group-item tarjeta" style="${estiloTarjeta(t)}">
+  <div class="group menu">
+    ${fila('tarjetas', 'tarjeta', ts.length ? `${ts.length} tarjeta${ts.length === 1 ? '' : 's'} · ${esc(nombres)}` : 'Aún no hay tarjetas')}
+    ${fila('google', 'google', conectado ? esc(c.email || 'Conectada') : 'No conectada', `<i class="estado-dot ${conectado ? 'on' : ''}" aria-label="${conectado ? 'Conectada' : 'No conectada'}"></i>`)}
+    ${fila('ia', 'chispa', c.geminiKey ? `Activa · ${r.hechos} comercios categorizados` : 'Sin configurar')}
+  </div>
+  <div class="group menu">${fila('datos', 'escudo', 'Qué se guarda y borrar datos')}</div>
+  <p class="version">GastApp v${APP_VERSION}</p>`;
+}
+
+function subAjuste(k) {
+  const c = st.config;
+  const head = `<header class="screen-head sub"><button class="back" data-a="atras" aria-label="Volver a Ajustes">${ICONOS.chevL}<span>Ajustes</span></button>
+    <h1>${SUBAJUSTES[k]}</h1></header>`;
+  if (k === 'tarjetas') {
+    const ts = tarjetas();
+    return head + `<p class="help">Las tarjetas se detectan solas por sus últimos 4 dígitos. Ponles un nombre y un color para reconocerlas en toda la app.</p>
+    ${ts.map(t => `<div class="group"><div class="group-item tarjeta" style="${estiloTarjeta(t)}">
       <div class="row">${CardChip(t)}</div>
       <label class="field"><span>Nombre</span><input data-a="nombre" data-t="${t}" value="${esc(c.tarjetas[t])}" placeholder="Ej: Visa, Mastercard" autocomplete="off"></label>
+      <div class="field"><span>Color</span></div>
       <div class="swatches" role="radiogroup" aria-label="Color de identidad">
-        ${COLORES.map(([k, n]) => `<button class="swatch ${colorDe(t) === k ? 'on' : ''}" style="--s:var(--c-${k})" data-a="color" data-t="${t}" data-c="${k}" role="radio" aria-checked="${colorDe(t) === k}" aria-label="${n}"></button>`).join('')}
-      </div></div>`).join('') || '<div class="group-item muted">Tus tarjetas aparecerán aquí cuando lleguen compras.</div>'}
-    <div class="group-item"><label class="field"><span>Agregar tarjeta (últimos 4 dígitos)</span><input id="nueva" data-a="nueva" inputmode="numeric" maxlength="4" placeholder="1234"></label></div>
-  </div>
-
-  <h2 class="group-title">Cuenta Google</h2>
-  <div class="group">
-    <div class="group-item row between"><span>Estado</span><span class="${conectado ? 'ok' : 'muted'}">${conectado ? 'Conectada' : 'No conectada'}</span></div>
-    ${c.email ? `<div class="group-item row between"><span>Correo</span><span class="muted trunc">${esc(c.email)}</span></div>` : ''}
-    <div class="group-item"><label class="field"><span>Client ID de Google (OAuth)</span><input id="clientId" data-a="clientId" value="${esc(c.clientId)}" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off"></label></div>
-    <div class="group-item"><label class="field"><span>Búsqueda en Gmail</span><input data-a="query" value="${esc(c.query)}"></label></div>
-    <div class="group-item row gap"><button class="btn-sec" data-a="reconectar">Reconectar</button><button class="btn-sec" data-a="desconectar" ${conectado ? '' : 'disabled'}>Desconectar</button></div>
-  </div>
-
-  <h2 class="group-title">Categorías con IA</h2>
-  <div class="group">
-    ${(() => { const r = resumenCategorias(); return `<div class="group-item row between"><span>Comercios</span><span class="muted">${r.hechos} categorizados · ${r.pendientes} pendientes</span></div>`; })()}
-    ${st.ia.activo || st.ia.msg ? `<div class="group-item ${st.ia.error ? 'err-text' : 'muted'}">${st.ia.activo ? '<span class="spinner"></span> ' : ''}${esc(st.ia.msg)}</div>` : ''}
-    <div class="group-item"><label class="field"><span>API key de Gemini</span><input type="password" data-a="geminiKey" value="${esc(c.geminiKey)}" placeholder="Pega aquí tu API key" autocomplete="off"></label>
-      <label class="field"><span>Modelo</span><input data-a="geminiModel" value="${esc(c.geminiModel)}" autocomplete="off"></label></div>
-    <div class="group-item"><button class="btn-sec" data-a="categorizar" ${c.geminiKey && !st.ia.activo ? '' : 'disabled'}>Categorizar ahora</button></div>
-    <details class="group-item guia"><summary>Cómo obtener tu API key gratis</summary>
-      <ol>
-        <li>Entra a <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> con tu cuenta de Google.</li>
-        <li>Toca <b>Create API key</b> (Crear clave). Si te pide un proyecto, elige el mismo de GastApp o crea uno nuevo.</li>
-        <li>Copia la clave y pégala arriba. Se guarda solo en este teléfono.</li>
-      </ol>
-      <p>El uso gratuito tiene un límite diario que alcanza de sobra para tus compras. A Gemini solo se envía el <b>nombre del comercio</b>, nunca montos, tarjetas ni tu correo. En el plan gratuito Google puede usar esos textos para mejorar sus productos. Si una categoría queda mal, toca la compra y corrígela: la app lo recuerda para ese comercio.</p>
-    </details>
-  </div>
-
-  <h2 class="group-title">Herramientas</h2>
-  <div class="group">
-    <div class="group-item"><label class="field"><span>Probar con el texto de un correo</span><textarea id="pegado" rows="4" placeholder="Pega aquí el texto de un correo del banco"></textarea></label>
-      <button class="btn-sec" data-a="probar">Probar y agregar</button><pre id="resPrueba"></pre></div>
-    <button class="group-item link" data-a="demo">Cargar datos de ejemplo</button>
-  </div>
-
-  <h2 class="group-title">Datos</h2>
-  <div class="group"><button class="group-item link danger" data-a="borrar">Borrar todos los datos</button></div>
-  <p class="version">GastApp v${APP_VERSION}</p>`;
+        ${COLORES.map(([ck, n]) => `<button class="swatch ${colorDe(t) === ck ? 'on' : ''}" style="--s:var(--c-${ck})" data-a="color" data-t="${t}" data-c="${ck}" role="radio" aria-checked="${colorDe(t) === ck}" aria-label="${n}"></button>`).join('')}
+      </div></div></div>`).join('<div class="sep"></div>') || '<div class="group"><div class="group-item muted">Tus tarjetas aparecerán aquí cuando lleguen compras.</div></div>'}
+    <h2 class="group-title">Agregar a mano</h2>
+    <div class="group"><div class="group-item"><label class="field"><span>Últimos 4 dígitos</span><input id="nueva" data-a="nueva" inputmode="numeric" maxlength="4" placeholder="1234"></label></div></div>`;
+  }
+  if (k === 'google') {
+    const conectado = c.clientId && !c.desconectado && c.lastSync;
+    return head + SyncStatus() + `
+    <div class="group">
+      <div class="group-item row between"><span>Estado</span><span class="${conectado ? 'ok' : 'muted'}">${conectado ? 'Conectada' : 'No conectada'}</span></div>
+      ${c.email ? `<div class="group-item row between"><span>Correo</span><span class="muted trunc">${esc(c.email)}</span></div>` : ''}
+      ${c.lastSync ? `<div class="group-item row between"><span>Última sincronización</span><span class="muted">${haceCuanto(c.lastSync)}</span></div>` : ''}
+    </div>
+    <div class="group actions">
+      <button class="group-item link" data-a="reconectar">${conectado ? 'Reconectar' : 'Conectar'}</button>
+      ${conectado ? '<button class="group-item link danger" data-a="desconectar">Desconectar</button>' : ''}
+    </div>
+    <h2 class="group-title">Avanzado</h2>
+    <div class="group">
+      <div class="group-item"><label class="field"><span>Client ID de Google (OAuth)</span><input id="clientId" data-a="clientId" value="${esc(c.clientId)}" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off"></label></div>
+      <div class="group-item"><label class="field"><span>Búsqueda en Gmail</span><input data-a="query" value="${esc(c.query)}"></label></div>
+    </div>
+    <p class="help">GastApp solo tiene permiso de lectura y solo busca los correos del banco. Desconectar no borra tus datos del teléfono.</p>`;
+  }
+  if (k === 'ia') {
+    const r = resumenCategorias();
+    return head + `<p class="help">Gemini clasifica cada comercio en una categoría para que veas en qué gastas. Si una queda mal, toca la compra y corrígela: la app lo recuerda.</p>
+    <div class="group">
+      <div class="group-item row between"><span>Categorizados</span><span class="muted">${r.hechos} comercios</span></div>
+      <div class="group-item row between"><span>Pendientes</span><span class="muted">${r.pendientes}</span></div>
+      ${st.ia.activo || st.ia.msg ? `<div class="group-item ${st.ia.error ? 'err-text' : 'muted'}">${st.ia.activo ? '<span class="spinner"></span> ' : ''}${esc(st.ia.msg)}</div>` : ''}
+    </div>
+    <div class="group actions"><button class="group-item link" data-a="categorizar" ${c.geminiKey && !st.ia.activo && r.pendientes ? '' : 'disabled'}>Categorizar ahora</button></div>
+    <h2 class="group-title">Conexión con Gemini</h2>
+    <div class="group">
+      <div class="group-item"><label class="field"><span>API key</span><input type="password" data-a="geminiKey" value="${esc(c.geminiKey)}" placeholder="Pega aquí tu API key" autocomplete="off"></label></div>
+      <div class="group-item"><label class="field"><span>Modelo</span><input data-a="geminiModel" value="${esc(c.geminiModel)}" autocomplete="off"></label></div>
+      <details class="group-item guia"><summary>Cómo obtener tu API key gratis</summary>
+        <ol>
+          <li>Entra a <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> con tu cuenta de Google.</li>
+          <li>Toca <b>Create API key</b> (Crear clave). Si te pide un proyecto, elige el mismo de GastApp o crea uno nuevo.</li>
+          <li>Copia la clave y pégala arriba. Se guarda solo en este teléfono.</li>
+        </ol>
+      </details>
+    </div>
+    <p class="help">A Gemini solo se envía el nombre del comercio, nunca montos, tarjetas ni tu correo. En el plan gratuito Google puede usar esos textos para mejorar sus productos.</p>`;
+  }
+  // datos
+  const n = Object.keys(st.movs).length;
+  return head + `<div class="group">
+      <div class="group-item row between"><span>Movimientos guardados</span><span class="muted">${n}</span></div>
+      <div class="group-item row between"><span>Días marcados como apartados</span><span class="muted">${Object.keys(st.apartados).length}</span></div>
+    </div>
+    <p class="help">Todo se guarda solo en este teléfono. GastApp no tiene servidor: lee Gmail directamente con tu sesión de Google y, si activas la IA, envía a Gemini solo nombres de comercio.</p>
+    <div class="group actions"><button class="group-item link danger" data-a="borrar">Borrar todos los datos</button></div>`;
 }
 
 // ---------- Render ----------
@@ -396,11 +432,13 @@ function cerrarSheet() { const s = $('#sheet'); s.classList.remove('open'); setT
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-a], [data-v]');
   if (!b || b.disabled) return;
-  if (b.dataset.v) { st.vista = b.dataset.v; if (st.vista === 'hoy') st.dia = hoyISO(); window.scrollTo(0, 0); return render(); }
+  if (b.dataset.v) { if (st.ajuste) { st.ajuste = null; if (history.state?.ajuste) history.back(); } st.vista = b.dataset.v; if (st.vista === 'hoy') st.dia = hoyISO(); window.scrollTo(0, 0); return render(); }
   const t = b.dataset.t;
   switch (b.dataset.a) {
     case 'sync': case 'reconectar': return sincronizar(b.dataset.a === 'reconectar');
-    case 'ir-ajustes': st.vista = 'ajustes'; return render();
+    case 'ir-ajustes': return abrirAjuste(b.dataset.s || 'google');
+    case 'sub': return abrirAjuste(b.dataset.s);
+    case 'atras': return history.state?.ajuste ? history.back() : (st.ajuste = null, render());
     case 'hoy': st.dia = hoyISO(); return render();
     case 'toggle': st.abiertas.has(t) ? st.abiertas.delete(t) : st.abiertas.add(t); return render();
     case 'apartar': return apartar(st.dia, [t]);
@@ -412,13 +450,6 @@ document.addEventListener('click', e => {
     }
     case 'color': st.config.colores[t] = b.dataset.c; guardar(); return render();
     case 'desconectar': return desconectar();
-    case 'probar': {
-      const r = Parser.parsear({ asunto: '', cuerpo: $('#pegado').value });
-      $('#resPrueba').textContent = r ? JSON.stringify(r, null, 2) : 'No reconocí un movimiento en este texto.';
-      if (r) { st.movs[r.id] = r; guardar(); }
-      return;
-    }
-    case 'demo': return cargarDemo();
     case 'borrar': return sheet({
       titulo: '¿Borrar todos los datos?',
       texto: 'Se borran de este teléfono las compras y cargos leídos, los días marcados como apartados, los nombres y colores de tus tarjetas y la conexión con Google. Tus correos en Gmail no se tocan y puedes volver a sincronizarlos.',
@@ -450,6 +481,11 @@ document.addEventListener('change', e => {
   }
 });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tx[data-a]')) { e.preventDefault(); e.target.click(); } });
+function abrirAjuste(k) {
+  st.vista = 'ajustes'; st.ajuste = k; history.pushState({ ajuste: k }, ''); window.scrollTo(0, 0); render();
+}
+// El botón Atrás del teléfono cierra la subpantalla de Ajustes.
+window.addEventListener('popstate', () => { if (st.ajuste) { st.ajuste = null; render(); } });
 window.addEventListener('online', render);
 window.addEventListener('offline', render);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (st.vista === 'hoy' && st.dia !== hoyISO()) st.dia = hoyISO(); render(); } });
@@ -565,6 +601,7 @@ function desconectar() {
   toast('Google desconectado. Tus datos siguen en el teléfono.');
 }
 
+// Solo para desarrollo y pruebas (ya no aparece en la app): cargarDemo() desde la consola.
 function cargarDemo() {
   const hoy = new Date(), z = n => String(n).padStart(2, '0');
   const f = (dias, h) => { const d = new Date(hoy); d.setDate(d.getDate() - dias); return `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()} ${h}`; };
@@ -700,7 +737,7 @@ function GraficoCategorias() {
   const series = [...tarjetas(), '?', 'cuenta'].filter(k => movs.some(m => serieDe(m) === k));
   const leyenda = series.length > 1 ? `<div class="legend">${series.map(chipSerie).join('')}</div>` : '';
   const aviso = !st.config.geminiKey && grupos['Sin categoría']
-    ? `<button class="hint" data-a="ir-ajustes">Agrega tu API key de Gemini en Ajustes para categorizar automáticamente ›</button>` : '';
+    ? `<button class="hint" data-a="ir-ajustes" data-s="ia">Agrega tu API key de Gemini en Ajustes para categorizar automáticamente ›</button>` : '';
   return titulo + `<section class="chart">${control}
     <div class="chart-total"><span class="muted">Total ${{ todo: 'del mes', credito: 'con crédito', cuenta: 'cuenta corriente' }[st.grafico]}</span> ${Amount(total, 'normal')}</div>
     ${leyenda}
@@ -730,6 +767,12 @@ const svg = d => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" st
 const ICONOS = {
   check: svg('<path d="M20 6 9 17l-5-5"/>'),
   chev: svg('<path d="m6 9 6 6 6-6"/>'),
+  chevR: svg('<path d="m9 6 6 6-6 6"/>'),
+  chevL: svg('<path d="m15 6-6 6 6 6"/>'),
+  tarjeta: svg('<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>'),
+  google: svg('<path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="m22 6-10 7L2 6"/>'),
+  chispa: svg('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'),
+  escudo: svg('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'),
   vacio: svg('<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/><path d="M6 15h4"/>'),
 };
 

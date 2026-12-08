@@ -209,6 +209,30 @@
   .tabbar svg { width:24px; height:24px; }
 
 
+  /* ---------- Menú de Ajustes ---------- */
+  .group.menu + .group.menu { margin-top:var(--s5); }
+  .menu-item { display:flex; align-items:center; gap:var(--s3); width:100%; text-align:left; padding:var(--s3) var(--s3) var(--s3) var(--s4); min-height:64px; }
+  .menu-item + .menu-item { border-top:1px solid var(--border); }
+  .menu-icon { width:36px; height:36px; border-radius:10px; display:grid; place-items:center; flex:none; color:var(--on-accent); background:var(--c-pizarra); }
+  .menu-icon svg { width:20px; height:20px; }
+  .menu-icon.tarjetas { background:var(--c-indigo); } .menu-icon.google { background:var(--c-azul); }
+  .menu-icon.ia { background:var(--c-violeta); } .menu-icon.datos { background:var(--c-pizarra); }
+  .menu-text { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .menu-text > span { font-weight:600; }
+  .menu-text small { font-size:13px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .menu-chev { color:var(--text-muted); display:grid; } .menu-chev svg { width:20px; height:20px; }
+  .estado-dot { width:8px; height:8px; border-radius:999px; background:var(--border); flex:none; }
+  .estado-dot.on { background:var(--success); }
+  .screen-head.sub { padding-top:var(--s2); }
+  .back { display:inline-flex; align-items:center; gap:2px; min-height:44px; margin-left:-8px; padding-right:var(--s3); color:var(--c-azul); font-weight:500; }
+  .back svg { width:22px; height:22px; }
+  .help { font-size:14px; color:var(--text-muted); margin:var(--s2) var(--s4) var(--s4); }
+  .group + .help { margin-top:var(--s3); }
+  .group.actions { margin-top:var(--s4); }
+  .group-item.link:disabled { opacity:.4; }
+  .sep { height:var(--s3); }
+  .screen-head.sub + .sync, .screen-head.sub + .banner { margin-bottom:var(--s3); }
+
   /* ---------- Categorías y gráfico ---------- */
   .sin-cat { font-style:italic; }
   .err-text { color:var(--danger); }
@@ -280,7 +304,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="sheet" hidden></div>
   <script src="https://accounts.google.com/gsi/client" async></script>
-  <script src="parser.js?v=2.2.0"></script>
-  <script src="app.js?v=2.2.0"></script>
+  <script src="parser.js?v=2.3.0"></script>
+  <script src="app.js?v=2.3.0"></script>
 </body>
 </html>
