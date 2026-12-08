@@ -16,7 +16,7 @@
   /* ---------- Tokens ---------- */
   :root {
     --bg:#F6F7F9; --surface:#FFFFFF; --surface-2:#EEF0F3; --text:#111318; --text-muted:#5F6673; --border:#E2E5EA;
-    --account:#0F766E; --account-soft:#E6F4F2; --success:#15803D; --success-soft:#E8F5EC; --danger:#B91C1C;
+    --account:#008577; --account-soft:#E6F4F2; --success:#15803D; --success-soft:#E8F5EC; --danger:#B91C1C;
     --on-accent:#FFFFFF; --shadow:0 1px 2px rgba(17,19,24,.06), 0 1px 3px rgba(17,19,24,.06);
     /* Colores de identidad de tarjetas (acento / fondo suave) */
     --c-indigo:#4F46E5;  --c-indigo-soft:#EEEDFD;
@@ -35,7 +35,7 @@
   @media (prefers-color-scheme: dark) {
     :root {
       --bg:#0E0F12; --surface:#1A1C21; --surface-2:#24272D; --text:#F2F3F5; --text-muted:#9AA1AD; --border:#2E3239;
-      --account:#2DD4BF; --account-soft:#12302D; --success:#4ADE80; --success-soft:#12301C; --danger:#F87171;
+      --account:#14B8A6; --account-soft:#12302D; --success:#4ADE80; --success-soft:#12301C; --danger:#F87171;
       --on-accent:#0E0F12; --shadow:0 0 0 transparent;
       --c-indigo:#8B85FF;  --c-indigo-soft:#25234A;
       --c-naranjo:#F26B1D; --c-naranjo-soft:#3A2418;
@@ -227,6 +227,11 @@
   .sheet-panel .list { margin-bottom:var(--s2); }
   .sheet-panel .tx { background:var(--surface-2); }
   .chart { background:var(--surface); border-radius:var(--r); padding:var(--s3) var(--s4) var(--s2); box-shadow:var(--shadow); }
+  .seg { display:flex; background:var(--surface-2); border-radius:999px; padding:3px; margin-bottom:var(--s3); }
+  .seg button { flex:1; min-height:44px; border-radius:999px; font-size:14px; font-weight:500; color:var(--text-muted); }
+  .seg button.on { background:var(--surface); color:var(--text); font-weight:700; box-shadow:var(--shadow); }
+  .chart-total { display:flex; justify-content:space-between; align-items:baseline; font-size:14px; padding-bottom:var(--s2); }
+  .chart-empty { font-size:14px; padding:var(--s2) 0 var(--s3); margin:0; }
   .legend { display:flex; flex-wrap:wrap; gap:var(--s2) var(--s4); padding:var(--s1) 0 var(--s2); border-bottom:1px solid var(--border); }
   .legend .chip { font-size:13px; }
   .bars { list-style:none; margin:0; padding:0; }
@@ -275,7 +280,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="sheet" hidden></div>
   <script src="https://accounts.google.com/gsi/client" async></script>
-  <script src="parser.js?v=2.1.0"></script>
-  <script src="app.js?v=2.1.0"></script>
+  <script src="parser.js?v=2.2.0"></script>
+  <script src="app.js?v=2.2.0"></script>
 </body>
 </html>

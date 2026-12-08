@@ -1,6 +1,6 @@
 // GastApp: todo se guarda en este dispositivo (localStorage). Nada sale a otro servidor
 // salvo las llamadas de lectura a la API de Gmail con tu propia sesión de Google.
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.2.0';
 const LS = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
@@ -36,6 +36,7 @@ const st = {
   abiertas: new Set(),
   sync: { activo: false, paso: '', error: '' },
   ia: { activo: false, msg: '' },
+  grafico: 'todo',                    // credito | cuenta | todo
 };
 function guardar() {
   LS.set('cfg', st.config); LS.set('movs', st.movs);
@@ -261,8 +262,8 @@ function vistaMes() {
   const enMes = m => diaDe(m).startsWith(st.mes);
   const movs = credito(enMes);
   const dias = diasConCompras(enMes);
-  if (!movs.length) return html + EmptyState('Sin compras con crédito este mes');
   const ts = tarjetasCon(movs);
+  if (!movs.length) return html + EmptyState('Sin compras con crédito este mes') + GraficoCategorias();
   html += '<div class="stack">' + ts.map(t => {
     let u = 0, a = 0;
     for (const d of dias) { const e = estadoTarjeta(d, t); u += e.usado; a += e.apartado; }
@@ -276,7 +277,7 @@ function vistaMes() {
     </article>`;
   }).join('') + '</div>';
 
-  html += GraficoCategorias(movs.filter(m => m.moneda !== 'USD'), ts);
+  html += GraficoCategorias();
   html += '<h2 class="section-title">Por día</h2><ul class="list days">' + dias.map(d => {
     const es = ts.map(t => [t, estadoTarjeta(d, t)]).filter(([, e]) => e.usado > 0);
     const pend = es.reduce((s, [, e]) => s + e.pendiente, 0);
@@ -431,6 +432,7 @@ document.addEventListener('click', e => {
       return toast(`Guardado: ${b.dataset.k} → ${b.dataset.c}`);
     }
     case 'ver-cat': return sheetDetalleCategoria(b.dataset.c);
+    case 'grafico': st.grafico = b.dataset.g; return render();
     case 'categorizar': return categorizar(true);
   }
 });
@@ -667,41 +669,58 @@ function sheetCategoria(m) {
   s.hidden = false; requestAnimationFrame(() => s.classList.add('open'));
 }
 
-// Barras horizontales por categoría, con segmentos por tarjeta (color de identidad de cada tarjeta).
-function GraficoCategorias(movs, ts) {
-  if (!movs.length) return '';
+// Movimientos que entran al gráfico según el filtro: crédito, cuenta corriente o todo (solo CLP, sin abonos).
+function movsGrafico(filtro = st.grafico) {
+  return lista().filter(m => diaDe(m).startsWith(st.mes) && m.moneda !== 'USD' &&
+    (filtro === 'credito' ? m.tipo === 'credito' : filtro === 'cuenta' ? m.tipo === 'cuenta' : m.tipo !== 'abono'));
+}
+const serieDe = m => m.tipo === 'credito' ? (m.tarjeta || '?') : 'cuenta';
+const estiloSerie = k => k === 'cuenta' ? '--c:var(--account);--c-soft:var(--account-soft)' : estiloTarjeta(k);
+const nombreSerie = k => k === 'cuenta' ? 'Cuenta corriente' : nombreTarjeta(k);
+const chipSerie = k => k === 'cuenta' ? `<span class="chip" style="${estiloSerie(k)}"><i class="dot"></i>Cuenta corriente</span>` : CardChip(k);
+
+// Barras horizontales por categoría, segmentadas por tarjeta (su color) y cuenta corriente (teal).
+function GraficoCategorias() {
+  const filtros = [['todo', 'Todo'], ['credito', 'Crédito'], ['cuenta', 'Cuenta cte.']];
+  const control = `<div class="seg" role="tablist" aria-label="Qué gastos mostrar">${filtros.map(([k, n]) =>
+    `<button role="tab" aria-selected="${st.grafico === k}" class="${st.grafico === k ? 'on' : ''}" data-a="grafico" data-g="${k}">${n}</button>`).join('')}</div>`;
+  const movs = movsGrafico();
+  const titulo = `<h2 class="section-title">En qué gastaste</h2>`;
+  if (!movs.length) return titulo + `<section class="chart">${control}<p class="muted chart-empty">Sin gastos para mostrar este mes.</p></section>`;
   const grupos = {};
   for (const m of movs) {
-    const c = categoriaDe(m) || 'Sin categoría', t = m.tarjeta || '?';
-    grupos[c] ??= { total: 0, porT: {} };
-    grupos[c].total += m.monto; grupos[c].porT[t] = (grupos[c].porT[t] || 0) + m.monto;
+    const c = categoriaDe(m) || 'Sin categoría', k = serieDe(m);
+    grupos[c] ??= { total: 0, por: {} };
+    grupos[c].total += m.monto; grupos[c].por[k] = (grupos[c].por[k] || 0) + m.monto;
   }
   const filas = Object.entries(grupos).sort((a, b) => (a[0] === 'Sin categoría') - (b[0] === 'Sin categoría') || b[1].total - a[1].total);
   const max = Math.max(...filas.map(([, g]) => g.total));
   const total = movs.reduce((s, m) => s + m.monto, 0);
-  const usadas = ts.filter(t => movs.some(m => (m.tarjeta || '?') === t));
-  const leyenda = usadas.length > 1 ? `<div class="legend">${usadas.map(CardChip).join('')}</div>` : '';
+  // Orden fijo de series: tarjetas en su orden de configuración, luego sin identificar, luego cuenta.
+  const series = [...tarjetas(), '?', 'cuenta'].filter(k => movs.some(m => serieDe(m) === k));
+  const leyenda = series.length > 1 ? `<div class="legend">${series.map(chipSerie).join('')}</div>` : '';
   const aviso = !st.config.geminiKey && grupos['Sin categoría']
     ? `<button class="hint" data-a="ir-ajustes">Agrega tu API key de Gemini en Ajustes para categorizar automáticamente ›</button>` : '';
-  return `<h2 class="section-title">En qué gastaste</h2>
-  <section class="chart">${leyenda}
+  return titulo + `<section class="chart">${control}
+    <div class="chart-total"><span class="muted">Total ${{ todo: 'del mes', credito: 'con crédito', cuenta: 'cuenta corriente' }[st.grafico]}</span> ${Amount(total, 'normal')}</div>
+    ${leyenda}
     <ul class="bars">${filas.map(([c, g]) => `<li><button class="bar-row" data-a="ver-cat" data-c="${esc(c)}"
-        aria-label="${esc(c)}: ${fmtCLP.format(g.total)}, ${Math.round(g.total / total * 100)}% del mes. ${usadas.map(t => `${nombreTarjeta(t)} ${fmtCLP.format(g.porT[t] || 0)}`).join(', ')}">
+        aria-label="${esc(c)}: ${fmtCLP.format(g.total)}, ${Math.round(g.total / total * 100)}%. ${series.filter(k => g.por[k]).map(k => `${nombreSerie(k)} ${fmtCLP.format(g.por[k])}`).join(', ')}">
       <span class="bar-label"><span aria-hidden="true">${CAT_ICONO[c] || '❔'}</span> ${esc(c)}</span>
       <span class="bar-val">${fmtCLP.format(g.total)} <span class="muted">· ${Math.round(g.total / total * 100)}%</span></span>
-      <span class="bar-track" style="width:${Math.max(2, g.total / max * 100)}%">${usadas.filter(t => g.porT[t]).map(t =>
-        `<i style="${estiloTarjeta(t)};flex:${g.porT[t]}"></i>`).join('')}</span>
+      <span class="bar-track" style="width:${Math.max(2, g.total / max * 100)}%">${series.filter(k => g.por[k]).map(k =>
+        `<i style="${estiloSerie(k)};flex:${g.por[k]}"></i>`).join('')}</span>
     </button></li>`).join('')}</ul>${aviso}
   </section>`;
 }
 
 function sheetDetalleCategoria(c) {
-  const movs = credito(m => diaDe(m).startsWith(st.mes) && m.moneda !== 'USD' && (categoriaDe(m) || 'Sin categoría') === c);
+  const movs = movsGrafico().filter(m => (categoriaDe(m) || 'Sin categoría') === c);
   const s = $('#sheet');
   s.innerHTML = `<div class="sheet-bg" data-a="sheet-cerrar"></div><div class="sheet-panel tall" role="dialog" aria-modal="true">
     <div class="grip"></div><h2>${CAT_ICONO[c] || ''} ${esc(c)} · ${fmtCLP.format(movs.reduce((x, m) => x + m.monto, 0))}</h2>
-    <p>${etiquetaMes(st.mes)} · toca una compra para cambiar su categoría.</p>
-    <ul class="list">${movs.map(m => TransactionRow(m).replace('<span class="tx-sub">', `<span class="tx-sub">${etiquetaDia(diaDe(m))} · `)).join('')}</ul>
+    <p>${etiquetaMes(st.mes)} · toca un movimiento para cambiar su categoría.</p>
+    <ul class="list">${movs.map(m => TransactionRow(m).replace('<span class="tx-sub">', `<span class="tx-sub">${etiquetaDia(diaDe(m))} · ${m.tipo === 'cuenta' ? 'Cuenta cte. · ' : ''}`)).join('')}</ul>
     <button class="btn-sec full" data-a="sheet-cerrar">Cerrar</button></div>`;
   s.hidden = false; requestAnimationFrame(() => s.classList.add('open'));
 }
