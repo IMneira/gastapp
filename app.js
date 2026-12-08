@@ -1,6 +1,6 @@
 // GastApp: todo se guarda en este dispositivo (localStorage). Nada sale a otro servidor
 // salvo las llamadas de lectura a la API de Gmail con tu propia sesión de Google.
-const APP_VERSION = '2.0.1';
+const APP_VERSION = '2.1.0';
 const LS = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
@@ -22,7 +22,10 @@ const st = {
     email: '',         // cuenta de Gmail conectada
     lastSync: null,    // timestamp de la última sincronización correcta
     desconectado: false,
+    geminiKey: '',     // API key de Google AI Studio (solo en este teléfono)
+    geminiModel: 'gemini-3.5-flash-lite',
   }, LS.get('cfg', {})),
+  cats: LS.get('cats', {}),           // comercio normalizado -> { c: categoría, m: true si la corregiste a mano }
   movs: LS.get('movs', {}),           // id -> movimiento (sin cambios)
   vistos: LS.get('vistos', {}),       // ids de correo ya revisados
   // 'YYYY-MM-DD' -> { '9196': montoApartado, ... }. Valor antiguo `true` = todo lo del día apartado.
@@ -32,10 +35,11 @@ const st = {
   mes: hoyISO().slice(0, 7),
   abiertas: new Set(),
   sync: { activo: false, paso: '', error: '' },
+  ia: { activo: false, msg: '' },
 };
 function guardar() {
   LS.set('cfg', st.config); LS.set('movs', st.movs);
-  LS.set('vistos', st.vistos); LS.set('apartados', st.apartados);
+  LS.set('vistos', st.vistos); LS.set('apartados', st.apartados); LS.set('cats', st.cats);
 }
 
 // ---------- Utilidades ----------
@@ -93,8 +97,10 @@ function TransactionRow(m) {
   const cuenta = m.tipo !== 'credito';
   const estilo = cuenta ? '--c:var(--account);--c-soft:var(--account-soft)' : estiloTarjeta(m.tarjeta || '?');
   const signo = m.tipo === 'abono' ? '+' : '';
-  return `<li class="tx" style="${estilo}"><i class="tx-bar"></i>
-    <div class="tx-main"><span class="tx-name">${esc(m.comercio)}</span><span class="tx-sub">${hora(m)}${m.tipo === 'abono' ? ' · Abono' : ''}</span></div>
+  const cat = m.tipo === 'abono' ? null : categoriaDe(m);
+  const sub = m.tipo === 'abono' ? 'Abono' : cat ? `${CAT_ICONO[cat] || ''} ${cat}` : '<span class="sin-cat">Sin categoría</span>';
+  return `<li class="tx" style="${estilo}" ${m.tipo === 'abono' ? '' : `data-a="cat" data-id="${esc(m.id)}" role="button" tabindex="0"`}><i class="tx-bar"></i>
+    <div class="tx-main"><span class="tx-name">${esc(m.comercio)}</span><span class="tx-sub">${hora(m)} · ${sub}</span></div>
     <span class="tx-amt">${signo}${Amount(m.monto, 'normal', m.moneda)}</span></li>`;
 }
 function ProgressBar(valor, total) {
@@ -270,6 +276,7 @@ function vistaMes() {
     </article>`;
   }).join('') + '</div>';
 
+  html += GraficoCategorias(movs.filter(m => m.moneda !== 'USD'), ts);
   html += '<h2 class="section-title">Por día</h2><ul class="list days">' + dias.map(d => {
     const es = ts.map(t => [t, estadoTarjeta(d, t)]).filter(([, e]) => e.usado > 0);
     const pend = es.reduce((s, [, e]) => s + e.pendiente, 0);
@@ -322,6 +329,23 @@ function vistaAjustes() {
     <div class="group-item"><label class="field"><span>Client ID de Google (OAuth)</span><input id="clientId" data-a="clientId" value="${esc(c.clientId)}" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off"></label></div>
     <div class="group-item"><label class="field"><span>Búsqueda en Gmail</span><input data-a="query" value="${esc(c.query)}"></label></div>
     <div class="group-item row gap"><button class="btn-sec" data-a="reconectar">Reconectar</button><button class="btn-sec" data-a="desconectar" ${conectado ? '' : 'disabled'}>Desconectar</button></div>
+  </div>
+
+  <h2 class="group-title">Categorías con IA</h2>
+  <div class="group">
+    ${(() => { const r = resumenCategorias(); return `<div class="group-item row between"><span>Comercios</span><span class="muted">${r.hechos} categorizados · ${r.pendientes} pendientes</span></div>`; })()}
+    ${st.ia.activo || st.ia.msg ? `<div class="group-item ${st.ia.error ? 'err-text' : 'muted'}">${st.ia.activo ? '<span class="spinner"></span> ' : ''}${esc(st.ia.msg)}</div>` : ''}
+    <div class="group-item"><label class="field"><span>API key de Gemini</span><input type="password" data-a="geminiKey" value="${esc(c.geminiKey)}" placeholder="Pega aquí tu API key" autocomplete="off"></label>
+      <label class="field"><span>Modelo</span><input data-a="geminiModel" value="${esc(c.geminiModel)}" autocomplete="off"></label></div>
+    <div class="group-item"><button class="btn-sec" data-a="categorizar" ${c.geminiKey && !st.ia.activo ? '' : 'disabled'}>Categorizar ahora</button></div>
+    <details class="group-item guia"><summary>Cómo obtener tu API key gratis</summary>
+      <ol>
+        <li>Entra a <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> con tu cuenta de Google.</li>
+        <li>Toca <b>Create API key</b> (Crear clave). Si te pide un proyecto, elige el mismo de GastApp o crea uno nuevo.</li>
+        <li>Copia la clave y pégala arriba. Se guarda solo en este teléfono.</li>
+      </ol>
+      <p>El uso gratuito tiene un límite diario que alcanza de sobra para tus compras. A Gemini solo se envía el <b>nombre del comercio</b>, nunca montos, tarjetas ni tu correo. En el plan gratuito Google puede usar esos textos para mejorar sus productos. Si una categoría queda mal, toca la compra y corrígela: la app lo recuerda para ese comercio.</p>
+    </details>
   </div>
 
   <h2 class="group-title">Herramientas</h2>
@@ -401,11 +425,20 @@ document.addEventListener('click', e => {
       onOk: () => { if (token) google.accounts?.oauth2?.revoke?.(token); localStorage.clear(); location.reload(); },
     });
     case 'sheet-cerrar': return cerrarSheet();
+    case 'cat': return sheetCategoria(st.movs[b.dataset.id]);
+    case 'set-cat': {
+      st.cats[claveComercio(b.dataset.k)] = { c: b.dataset.c, m: true }; guardar(); cerrarSheet(); render();
+      return toast(`Guardado: ${b.dataset.k} → ${b.dataset.c}`);
+    }
+    case 'ver-cat': return sheetDetalleCategoria(b.dataset.c);
+    case 'categorizar': return categorizar(true);
   }
 });
 document.addEventListener('change', e => {
   const i = e.target, a = i.dataset.a;
   if (a === 'nombre') { st.config.tarjetas[i.dataset.t] = i.value.trim(); guardar(); toast('Nombre guardado'); }
+  if (a === 'geminiKey') { st.config.geminiKey = i.value.trim(); guardar(); render(); if (st.config.geminiKey) categorizar(true); }
+  if (a === 'geminiModel') { st.config.geminiModel = i.value.trim() || 'gemini-3.5-flash-lite'; guardar(); toast('Modelo guardado'); }
   if (a === 'query') { st.config.query = i.value.trim(); guardar(); toast('Búsqueda guardada'); }
   if (a === 'nueva' && /^\d{4}$/.test(i.value.trim())) { st.config.tarjetas[i.value.trim()] ??= ''; guardar(); render(); }
   if (a === 'clientId') {
@@ -414,6 +447,7 @@ document.addEventListener('change', e => {
     st.config.clientId = id; st.config.desconectado = false; guardar(); render(); toast('Client ID guardado');
   }
 });
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tx[data-a]')) { e.preventDefault(); e.target.click(); } });
 window.addEventListener('online', render);
 window.addEventListener('offline', render);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (st.vista === 'hoy' && st.dia !== hoyISO()) st.dia = hoyISO(); render(); } });
@@ -516,6 +550,7 @@ async function sincronizar(forzarCuenta = false) {
     guardar();
     st.sync = { activo: false, paso: '', error: '' }; render();
     if (agregados) toast(`${agregados} movimiento${agregados === 1 ? '' : 's'} nuevo${agregados === 1 ? '' : 's'}`);
+    categorizar();
   } catch (e) {
     guardar();
     st.sync = { activo: false, paso: '', error: e.message }; render();
@@ -544,6 +579,133 @@ function cargarDemo() {
   guardar(); st.vista = 'hoy'; st.dia = hoyISO(); render(); toast('Datos de ejemplo cargados');
 }
 
+// ---------- Categorías con IA (Gemini) ----------
+const CATEGORIAS = ['Supermercado', 'Comida y restaurantes', 'Delivery', 'Transporte', 'Combustible', 'Suscripciones',
+  'Compras', 'Salud', 'Servicios y cuentas', 'Entretención', 'Viajes', 'Educación', 'Hogar', 'Transferencias', 'Otros'];
+const CAT_ICONO = { 'Supermercado': '🛒', 'Comida y restaurantes': '🍽️', 'Delivery': '🛵', 'Transporte': '🚌', 'Combustible': '⛽',
+  'Suscripciones': '🔁', 'Compras': '🛍️', 'Salud': '💊', 'Servicios y cuentas': '🧾', 'Entretención': '🎬', 'Viajes': '✈️',
+  'Educación': '🎓', 'Hogar': '🏠', 'Transferencias': '↔️', 'Otros': '📦' };
+const claveComercio = s => String(s || '').toUpperCase().replace(/\s+/g, ' ').trim();
+function categoriaDe(m) { const x = st.cats[claveComercio(m.comercio)]; return x ? x.c : null; }
+function comerciosPendientes() {
+  return [...new Set(Object.values(st.movs).filter(m => m.tipo !== 'abono' && m.comercio).map(m => claveComercio(m.comercio)))].filter(k => !st.cats[k]);
+}
+function resumenCategorias() {
+  const todos = new Set(Object.values(st.movs).filter(m => m.tipo !== 'abono' && m.comercio).map(m => claveComercio(m.comercio)));
+  const pendientes = comerciosPendientes().length;
+  return { hechos: todos.size - pendientes, pendientes };
+}
+function iaEstado(msg, error = false, activo = false) { st.ia = { msg, error, activo }; if (st.vista === 'ajustes' || !activo) render(); }
+
+// Envía a Gemini solo nombres de comercio (en lotes) y guarda la categoría por comercio, una sola vez.
+async function categorizar(manual = false) {
+  const key = st.config.geminiKey;
+  if (!key || st.ia.activo || !navigator.onLine) return;
+  const pendientes = comerciosPendientes();
+  if (!pendientes.length) { if (manual) iaEstado('Todo está categorizado.'); return; }
+  const modelo = st.config.geminiModel || 'gemini-3.5-flash-lite';
+  let hechos = 0;
+  try {
+    for (let i = 0; i < pendientes.length; i += 40) {
+      const lote = pendientes.slice(i, i + 40);
+      iaEstado(`Categorizando ${Math.min(i + lote.length, pendientes.length)} de ${pendientes.length} comercios…`, false, true);
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(key)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text:
+            'Clasificas nombres de comercios de Chile tal como aparecen en notificaciones de compra con tarjeta del Banco de Chile. ' +
+            'Pueden venir abreviados o con prefijos de procesadores de pago (MERPAGO*, MP*, PAYU*, DLO*, etc.: usa lo que sigue al prefijo). ' +
+            'Ejemplos: LIDER, JUMBO, UNIMARC, TOTTUS -> Supermercado; COPEC, SHELL, ARAMCO -> Combustible; UBER EATS, RAPPI, PEDIDOSYA -> Delivery; ' +
+            'UBER, CABIFY, RED MOVILIDAD, METRO -> Transporte; NETFLIX, SPOTIFY, GOOGLE, APPLE.COM -> Suscripciones; CRUZ VERDE, SALCOBRAND -> Salud; ' +
+            'ENEL, AGUAS ANDINAS, ENTEL, VTR -> Servicios y cuentas. ' +
+            'Si no reconoces el comercio, usa Otros. Responde una entrada por cada comercio recibido, con el texto del comercio exactamente igual.' }] },
+          contents: [{ role: 'user', parts: [{ text: JSON.stringify(lote) }] }],
+          generationConfig: {
+            temperature: 0,
+            responseMimeType: 'application/json',
+            responseSchema: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+              comercio: { type: 'STRING' }, categoria: { type: 'STRING', enum: CATEGORIAS } }, required: ['comercio', 'categoria'] } },
+          },
+        }),
+      });
+      if (!r.ok) {
+        let msg = ''; try { msg = (await r.json()).error.message; } catch {}
+        if (r.status === 429) throw new Error('Se alcanzó el límite gratuito de Gemini por ahora. Lo que falta se categoriza en la próxima sincronización.');
+        if (r.status === 400 && /api key/i.test(msg)) throw new Error('La API key de Gemini no es válida. Revísala.');
+        if (r.status === 403) throw new Error('Gemini rechazó la API key (403). ' + msg);
+        if (r.status === 404) throw new Error(`El modelo "${modelo}" no existe o ya no está disponible. Cambia el modelo.`);
+        throw new Error(`Gemini respondió ${r.status}${msg ? ': ' + msg : ''}`);
+      }
+      const data = await r.json();
+      const texto = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '[]';
+      let res = []; try { res = JSON.parse(texto); } catch {}
+      const porNombre = Object.fromEntries(res.map(x => [claveComercio(x.comercio), x.categoria]));
+      lote.forEach((k, j) => {
+        const c = porNombre[k] || (res.length === lote.length ? res[j]?.categoria : null);
+        if (c && CATEGORIAS.includes(c) && !st.cats[k]) { st.cats[k] = { c }; hechos++; }
+      });
+      guardar();
+    }
+    iaEstado(`Listo: ${hechos} comercios categorizados.`);
+  } catch (e) {
+    guardar();
+    iaEstado(e.message, true);
+    if (manual || st.vista !== 'ajustes') toast(e.message);
+  }
+}
+
+function sheetCategoria(m) {
+  if (!m) return;
+  const actual = categoriaDe(m);
+  const s = $('#sheet');
+  s.innerHTML = `<div class="sheet-bg" data-a="sheet-cerrar"></div><div class="sheet-panel" role="dialog" aria-modal="true">
+    <div class="grip"></div><h2>${esc(m.comercio)}</h2>
+    <p>Elige la categoría. Se aplicará a todas las compras de este comercio.</p>
+    <div class="cat-grid">${CATEGORIAS.map(c => `<button class="cat-opt ${c === actual ? 'on' : ''}" data-a="set-cat" data-k="${esc(m.comercio)}" data-c="${c}" aria-pressed="${c === actual}">
+      <span aria-hidden="true">${CAT_ICONO[c]}</span>${c}</button>`).join('')}</div>
+    <button class="btn-sec full" data-a="sheet-cerrar">Cancelar</button></div>`;
+  s.hidden = false; requestAnimationFrame(() => s.classList.add('open'));
+}
+
+// Barras horizontales por categoría, con segmentos por tarjeta (color de identidad de cada tarjeta).
+function GraficoCategorias(movs, ts) {
+  if (!movs.length) return '';
+  const grupos = {};
+  for (const m of movs) {
+    const c = categoriaDe(m) || 'Sin categoría', t = m.tarjeta || '?';
+    grupos[c] ??= { total: 0, porT: {} };
+    grupos[c].total += m.monto; grupos[c].porT[t] = (grupos[c].porT[t] || 0) + m.monto;
+  }
+  const filas = Object.entries(grupos).sort((a, b) => (a[0] === 'Sin categoría') - (b[0] === 'Sin categoría') || b[1].total - a[1].total);
+  const max = Math.max(...filas.map(([, g]) => g.total));
+  const total = movs.reduce((s, m) => s + m.monto, 0);
+  const usadas = ts.filter(t => movs.some(m => (m.tarjeta || '?') === t));
+  const leyenda = usadas.length > 1 ? `<div class="legend">${usadas.map(CardChip).join('')}</div>` : '';
+  const aviso = !st.config.geminiKey && grupos['Sin categoría']
+    ? `<button class="hint" data-a="ir-ajustes">Agrega tu API key de Gemini en Ajustes para categorizar automáticamente ›</button>` : '';
+  return `<h2 class="section-title">En qué gastaste</h2>
+  <section class="chart">${leyenda}
+    <ul class="bars">${filas.map(([c, g]) => `<li><button class="bar-row" data-a="ver-cat" data-c="${esc(c)}"
+        aria-label="${esc(c)}: ${fmtCLP.format(g.total)}, ${Math.round(g.total / total * 100)}% del mes. ${usadas.map(t => `${nombreTarjeta(t)} ${fmtCLP.format(g.porT[t] || 0)}`).join(', ')}">
+      <span class="bar-label"><span aria-hidden="true">${CAT_ICONO[c] || '❔'}</span> ${esc(c)}</span>
+      <span class="bar-val">${fmtCLP.format(g.total)} <span class="muted">· ${Math.round(g.total / total * 100)}%</span></span>
+      <span class="bar-track" style="width:${Math.max(2, g.total / max * 100)}%">${usadas.filter(t => g.porT[t]).map(t =>
+        `<i style="${estiloTarjeta(t)};flex:${g.porT[t]}"></i>`).join('')}</span>
+    </button></li>`).join('')}</ul>${aviso}
+  </section>`;
+}
+
+function sheetDetalleCategoria(c) {
+  const movs = credito(m => diaDe(m).startsWith(st.mes) && m.moneda !== 'USD' && (categoriaDe(m) || 'Sin categoría') === c);
+  const s = $('#sheet');
+  s.innerHTML = `<div class="sheet-bg" data-a="sheet-cerrar"></div><div class="sheet-panel tall" role="dialog" aria-modal="true">
+    <div class="grip"></div><h2>${CAT_ICONO[c] || ''} ${esc(c)} · ${fmtCLP.format(movs.reduce((x, m) => x + m.monto, 0))}</h2>
+    <p>${etiquetaMes(st.mes)} · toca una compra para cambiar su categoría.</p>
+    <ul class="list">${movs.map(m => TransactionRow(m).replace('<span class="tx-sub">', `<span class="tx-sub">${etiquetaDia(diaDe(m))} · `)).join('')}</ul>
+    <button class="btn-sec full" data-a="sheet-cerrar">Cerrar</button></div>`;
+  s.hidden = false; requestAnimationFrame(() => s.classList.add('open'));
+}
+
 // ---------- Íconos ----------
 const svg = d => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICONOS = {
@@ -560,4 +722,6 @@ if ('serviceWorker' in navigator) {
 }
 render();
 // Al abrir la app: sincroniza sola si la sesión de Google sigue vigente.
-addEventListener('load', () => { if (tokenValido() && navigator.onLine && !st.config.desconectado) sincronizar(); });
+addEventListener('load', () => {
+  if (tokenValido() && navigator.onLine && !st.config.desconectado) sincronizar(); else categorizar();
+});

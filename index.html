@@ -38,11 +38,11 @@
       --account:#2DD4BF; --account-soft:#12302D; --success:#4ADE80; --success-soft:#12301C; --danger:#F87171;
       --on-accent:#0E0F12; --shadow:0 0 0 transparent;
       --c-indigo:#8B85FF;  --c-indigo-soft:#25234A;
-      --c-naranjo:#FB923C; --c-naranjo-soft:#3A2418;
-      --c-azul:#60A5FA;    --c-azul-soft:#172A45;
-      --c-rosa:#F472B6;    --c-rosa-soft:#3B1B2C;
-      --c-violeta:#C084FC; --c-violeta-soft:#2E1C42;
-      --c-ambar:#FBBF24;   --c-ambar-soft:#352A12;
+      --c-naranjo:#F26B1D; --c-naranjo-soft:#3A2418;
+      --c-azul:#3B82F6;    --c-azul-soft:#172A45;
+      --c-rosa:#EC4899;    --c-rosa-soft:#3B1B2C;
+      --c-violeta:#A855F7; --c-violeta-soft:#2E1C42;
+      --c-ambar:#D97706;   --c-ambar-soft:#352A12;
       --c-pizarra:#94A3B8; --c-pizarra-soft:#252B35;
     }
   }
@@ -208,6 +208,39 @@
   .tabbar button.on { color:var(--text); font-weight:700; }
   .tabbar svg { width:24px; height:24px; }
 
+
+  /* ---------- Categorías y gráfico ---------- */
+  .sin-cat { font-style:italic; }
+  .err-text { color:var(--danger); }
+  .tx[data-a] { cursor:pointer; }
+  .tx[data-a]:active { opacity:.7; }
+  .guia summary { font-weight:500; min-height:24px; cursor:pointer; }
+  .guia ol { padding-left:20px; margin:var(--s3) 0; }
+  .guia li { margin-bottom:var(--s2); }
+  .guia p { font-size:14px; color:var(--text-muted); margin:0; }
+  .guia a { color:var(--c-azul); }
+  .cat-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--s2); margin-bottom:var(--s2); }
+  .cat-opt { display:flex; align-items:center; gap:var(--s2); min-height:44px; padding:var(--s2) var(--s3); border-radius:var(--r-sm);
+    background:var(--surface-2); font-size:14px; font-weight:500; text-align:left; }
+  .cat-opt.on { outline:2px solid var(--text); }
+  .sheet-panel { max-height:88vh; overflow-y:auto; }
+  .sheet-panel .list { margin-bottom:var(--s2); }
+  .sheet-panel .tx { background:var(--surface-2); }
+  .chart { background:var(--surface); border-radius:var(--r); padding:var(--s3) var(--s4) var(--s2); box-shadow:var(--shadow); }
+  .legend { display:flex; flex-wrap:wrap; gap:var(--s2) var(--s4); padding:var(--s1) 0 var(--s2); border-bottom:1px solid var(--border); }
+  .legend .chip { font-size:13px; }
+  .bars { list-style:none; margin:0; padding:0; }
+  .bar-row { display:grid; grid-template-columns:1fr auto; gap:6px var(--s2); width:100%; text-align:left; padding:var(--s2) 0; min-height:44px; }
+  .bars li + li .bar-row { border-top:1px solid var(--border); }
+  .bar-label { font-size:14px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bar-val { font-size:14px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .bar-val .muted { font-weight:500; }
+  .bar-track { grid-column:1 / -1; display:flex; gap:2px; height:10px; }
+  .bar-track i { background:var(--c); min-width:2px; }
+  .bar-track i:first-child { border-radius:4px 0 0 4px; }
+  .bar-track i:last-child { border-radius:0 4px 4px 0; }
+  .bar-track i:only-child { border-radius:4px; }
+  .hint { display:block; width:100%; text-align:left; font-size:14px; color:var(--text-muted); padding:var(--s3) 0 var(--s2); border-top:1px solid var(--border); min-height:44px; }
   /* ---------- Toast, hoja inferior y pull-to-refresh ---------- */
   #toast { position:fixed; left:50%; bottom:calc(var(--tab-h) + env(safe-area-inset-bottom) + 84px); transform:translate(-50%, 16px); z-index:20;
     display:flex; align-items:center; gap:var(--s3); max-width:calc(100% - 32px); background:var(--text); color:var(--bg);
@@ -242,7 +275,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="sheet" hidden></div>
   <script src="https://accounts.google.com/gsi/client" async></script>
-  <script src="parser.js?v=2.0.1"></script>
-  <script src="app.js?v=2.0.1"></script>
+  <script src="parser.js?v=2.1.0"></script>
+  <script src="app.js?v=2.1.0"></script>
 </body>
 </html>
