@@ -45,12 +45,15 @@
   nav { position:fixed; bottom:0; left:0; right:0; display:flex; background:var(--card); border-top:1px solid rgba(0,0,0,.08); padding-bottom:env(safe-area-inset-bottom); }
   nav button { flex:1; background:none; color:var(--mut); border-radius:0; padding:12px 4px; font-size:13px; }
   nav button.on { color:var(--pri); font-weight:700; }
+  #estado { background:#e8eefb; color:#0b2545; font-size:13px; padding:8px 16px; }
+  #estado.error { background:#fde8e8; color:#9b1c1c; }
   #toast { position:fixed; bottom:90px; left:50%; transform:translateX(-50%); background:#111; color:#fff; padding:10px 16px; border-radius:10px; opacity:0; transition:.3s; pointer-events:none; }
   #toast.show { opacity:.92; }
 </style>
 </head>
 <body>
   <header><h1>GastApp</h1><button id="sync" title="Sincronizar con Gmail">↻</button></header>
+  <div id="estado" hidden></div>
   <main id="main"></main>
   <nav>
     <button data-v="hoy">Hoy</button>

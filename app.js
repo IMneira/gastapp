@@ -131,6 +131,7 @@ function render() {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === st.vista));
 }
 
+function estado(t, error) { const e = $('#estado'); e.textContent = t; e.className = error ? 'error' : ''; e.hidden = false; }
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); setTimeout(() => e.classList.remove('show'), 2800); }
 
 document.addEventListener('click', e => {
@@ -177,7 +178,12 @@ function pedirToken() {
     tokenClient = google.accounts.oauth2.initTokenClient({
       client_id: st.config.clientId,
       scope: 'https://www.googleapis.com/auth/gmail.readonly',
-      callback: r => r.error ? err(new Error(r.error)) : ok(token = r.access_token),
+      callback: r => {
+        if (r.error) return err(new Error('Google: ' + r.error));
+        if (!google.accounts.oauth2.hasGrantedAllScopes(r, 'https://www.googleapis.com/auth/gmail.readonly'))
+          return err(new Error('No diste permiso para leer Gmail. Sincroniza de nuevo y marca la casilla "Ver tus mensajes de correo".'));
+        ok(token = r.access_token);
+      },
       error_callback: e => err(new Error('Inicio de sesión cancelado o bloqueado: ' + (e.type || e.message || 'error'))),
     });
     tokenClient.requestAccessToken({ prompt: token ? '' : undefined });
@@ -186,7 +192,12 @@ function pedirToken() {
 async function gmail(path) {
   const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/' + path, { headers: { Authorization: 'Bearer ' + token } });
   if (r.status === 401) { token = null; throw new Error('La sesión de Google expiró. Sincroniza de nuevo.'); }
-  if (!r.ok) throw new Error('Gmail respondió ' + r.status);
+  if (!r.ok) {
+    let msg = ''; try { msg = (await r.json()).error.message; } catch {}
+    if (r.status === 403 && /has not been used|disabled/i.test(msg)) throw new Error('La Gmail API no está habilitada en tu proyecto de Google Cloud. Habilítala en APIs y servicios → Biblioteca → Gmail API.');
+    if (r.status === 403) { token = null; throw new Error('Gmail negó el acceso (403): ' + msg); }
+    throw new Error('Gmail respondió ' + r.status + (msg ? ': ' + msg : ''));
+  }
   return r.json();
 }
 function b64(s) {
@@ -204,7 +215,9 @@ function cuerpoDe(payload) {
 async function sincronizar() {
   const btn = $('#sync'); btn.disabled = true; btn.textContent = '…';
   try {
+    estado('Iniciando sesión con Google…');
     if (!token) await pedirToken();
+    estado('Buscando correos del banco…');
     let ids = [], page = '';
     do {
       const r = await gmail(`messages?maxResults=100&q=${encodeURIComponent(st.config.query)}${page ? '&pageToken=' + page : ''}`);
@@ -212,7 +225,9 @@ async function sincronizar() {
     } while (page && ids.length < 500);
     const nuevos = ids.filter(id => !st.vistos[id]);
     let agregados = 0;
+    let i = 0;
     for (const id of nuevos) {
+      estado(`Leyendo correo ${++i} de ${nuevos.length}…`);
       const m = await gmail(`messages/${id}?format=full`);
       const asunto = (m.payload.headers.find(h => h.name.toLowerCase() === 'subject') || {}).value || '';
       const mov = Parser.parsear({ id, asunto, cuerpo: cuerpoDe(m.payload), fechaCorreo: +m.internalDate });
@@ -220,8 +235,8 @@ async function sincronizar() {
       st.vistos[id] = true;
     }
     guardar(); render();
-    toast(`${nuevos.length} correos nuevos, ${agregados} movimientos`);
-  } catch (e) { toast(e.message); }
+    estado(`Listo: ${ids.length} correos encontrados, ${nuevos.length} nuevos, ${agregados} movimientos agregados. ${new Date().toLocaleTimeString('es-CL')}`);
+  } catch (e) { estado('⚠ ' + e.message, true); }
   finally { btn.disabled = false; btn.textContent = '↻'; }
 }
 
