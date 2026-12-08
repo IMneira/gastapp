@@ -1,6 +1,6 @@
 // GastApp: todo se guarda en este dispositivo (localStorage). Nada sale a otro servidor
 // salvo las llamadas de lectura a la API de Gmail con tu propia sesión de Google.
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.0.1';
 const LS = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
@@ -552,7 +552,12 @@ const ICONOS = {
   vacio: svg('<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/><path d="M6 15h4"/>'),
 };
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator) {
+  // Cuando se instala una versión nueva, recarga una vez para no mezclar archivos viejos y nuevos.
+  const habiaControlador = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (habiaControlador) location.reload(); });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+}
 render();
 // Al abrir la app: sincroniza sola si la sesión de Google sigue vigente.
 addEventListener('load', () => { if (tokenValido() && navigator.onLine && !st.config.desconectado) sincronizar(); });
