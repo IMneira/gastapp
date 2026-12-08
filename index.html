@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b2545">
+<title>GastApp</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+  :root { --bg:#f4f6fa; --fg:#14213d; --mut:#6b7280; --pri:#0b2545; --ok:#1f8a4c; --card:#fff; --cc:#c2410c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1420; --fg:#e8ecf3; --mut:#9aa3b2; --pri:#4f7fd1; --card:#1a2131; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.4 system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); padding-bottom:76px; }
+  header { display:flex; justify-content:space-between; align-items:center; padding:calc(12px + env(safe-area-inset-top)) 16px 12px; background:var(--pri); color:#fff; }
+  header h1 { font-size:18px; margin:0; }
+  header button { background:rgba(255,255,255,.15); color:#fff; font-size:20px; width:40px; padding:6px; }
+  main { padding:12px 16px; max-width:560px; margin:auto; }
+  h3 { font-size:14px; text-transform:uppercase; letter-spacing:.04em; color:var(--mut); margin:20px 0 8px; }
+  .hero { background:var(--card); border-radius:16px; padding:16px; text-align:center; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .hero.ok { outline:2px solid var(--ok); }
+  .hero small { color:var(--mut); display:block; }
+  .big { font-size:40px; font-weight:700; margin:4px 0 10px; }
+  .cards { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+  .card { background:var(--card); border-radius:14px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .card-name { font-size:13px; color:var(--mut); }
+  .card-amt { font-size:22px; font-weight:700; }
+  .card-usd { font-size:13px; }
+  .card small { color:var(--mut); }
+  ul { list-style:none; padding:0; margin:0; }
+  .mov { display:flex; justify-content:space-between; align-items:center; background:var(--card); padding:10px 12px; border-radius:10px; margin-bottom:6px; border-left:4px solid var(--pri); }
+  .mov.cuenta { border-left-color:var(--cc); } .mov.abono { border-left-color:var(--ok); }
+  .mov small { display:block; color:var(--mut); font-size:12px; }
+  .mov span { font-weight:600; white-space:nowrap; margin-left:8px; }
+  button { border:0; border-radius:10px; padding:10px 14px; font:inherit; background:var(--pri); color:#fff; cursor:pointer; }
+  button.sec { background:transparent; color:var(--pri); border:1px solid var(--pri); }
+  button.danger { background:#b91c1c; }
+  .fecha { display:flex; gap:8px; margin-bottom:12px; }
+  .fecha input { flex:1; }
+  input, textarea { width:100%; padding:10px; border-radius:10px; border:1px solid #cbd2de; font:inherit; background:var(--card); color:var(--fg); margin-top:4px; }
+  label { display:block; margin-bottom:10px; font-size:14px; color:var(--mut); }
+  pre { white-space:pre-wrap; font-size:12px; }
+  .vacio { color:var(--mut); font-size:14px; }
+  nav { position:fixed; bottom:0; left:0; right:0; display:flex; background:var(--card); border-top:1px solid rgba(0,0,0,.08); padding-bottom:env(safe-area-inset-bottom); }
+  nav button { flex:1; background:none; color:var(--mut); border-radius:0; padding:12px 4px; font-size:13px; }
+  nav button.on { color:var(--pri); font-weight:700; }
+  #toast { position:fixed; bottom:90px; left:50%; transform:translateX(-50%); background:#111; color:#fff; padding:10px 16px; border-radius:10px; opacity:0; transition:.3s; pointer-events:none; }
+  #toast.show { opacity:.92; }
+</style>
+</head>
+<body>
+  <header><h1>GastApp</h1><button id="sync" title="Sincronizar con Gmail">↻</button></header>
+  <main id="main"></main>
+  <nav>
+    <button data-v="hoy">Hoy</button>
+    <button data-v="mes">Mes</button>
+    <button data-v="cuenta">Cuenta cte.</button>
+    <button data-v="ajustes">Ajustes</button>
+  </nav>
+  <div id="toast"></div>
+  <script src="https://accounts.google.com/gsi/client" async></script>
+  <script src="parser.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
