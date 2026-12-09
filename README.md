@@ -93,10 +93,17 @@ En el plan gratuito, Google puede usar el contenido enviado para mejorar sus pro
 
 Lo ya categorizado antes de un error queda guardado.
 
+## Documentación
+
+- [Arquitectura y modelo de datos](docs/arquitectura.md)
+- [Parseo de correos del banco](docs/parseo.md)
+- [Registro de decisiones](docs/decisiones.md)
+- [Cambios por versión](CHANGELOG.md)
+
 ## Desarrollo
 
 - Archivos: `index.html` (estructura y estilos con tokens CSS claro/oscuro), `app.js` (pantallas, sincronización e IA), `parser.js` (lectura de correos), `sw.js` (funcionamiento sin conexión).
 - Servir localmente: `python3 -m http.server 8000` y abrir `http://localhost:8000`. Para conectar Gmail en local, agrega ese origen al Client ID.
 - Pruebas del parseo: `node test/parser.test.js`.
 - Para probar sin Gmail: en la consola del navegador, `cargarDemo()`.
-- Publicación: cada push a `main` se publica en GitHub Pages. Al cambiar archivos, sube `APP_VERSION` en `app.js`, el `?v=` de los scripts en `index.html` y la versión de caché en `sw.js`.
+- Publicación: cada push a `main` se publica en GitHub Pages. Al cambiar archivos, sube `APP_VERSION` en `app.js`, el `?v=` de los scripts en `index.html` y la versión de caché en `sw.js`, y anota el cambio en `CHANGELOG.md`.
