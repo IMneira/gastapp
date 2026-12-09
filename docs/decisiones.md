@@ -31,3 +31,22 @@ Después del rediseño, la caché del navegador mezcló HTML viejo con JS nuevo 
 
 ### 9. Ajustes como menú con subpantallas (2026-12-08)
 Una sola página larga era difícil de recorrer con el pulgar. Se quitaron las herramientas de prueba (pegar un correo y los datos de ejemplo); `cargarDemo()` sigue disponible desde la consola.
+
+### 10. Enfoque en gastos en vez de "apartar" (2026-12-09)
+La v3 deja de pedir que apartes dinero cada día y se centra en cuánto gastas, en qué y con qué medio de pago. Se eliminan las pantallas Hoy, Mes y Cuenta y los datos de `apartados`.
+*Consecuencia:* el historial de lo apartado se pierde al actualizar.
+
+### 11. Período de facturación por tarjeta con día de cierre (2026-12-09)
+El total que importa de una tarjeta es el de su período (cierre a cierre), no el del mes calendario. Si el mes no tiene el día de cierre, se usa el último día. Sin configurar, se usa el mes calendario. La cuenta corriente sigue en meses calendario.
+
+### 12. Dólares aparte, con un equivalente aproximado (2026-12-09)
+Los totales se guardan como `{ clp, usd }`, igual que factura el banco. Para el total general y el gráfico se muestra un `≈` en pesos con el dólar observado del Banco Central (vía mindicador.cl, una vez al día), con la fuente visible y un valor manual como respaldo.
+
+### 13. Cuotas marcadas a mano (2026-12-09)
+Los correos no dicen si una compra fue en cuotas. Se marcan en la compra (número, valor cuota y en qué período empieza) y el período de la tarjeta suma la cuota en vez del total. `primerPeriodo` se guarda como un desplazamiento (0, 1, …) y no como una fecha, para que siga siendo válido si cambias el día de cierre.
+
+### 14. Búsqueda en Gmail de 100 días (2026-12-09)
+Con 60 días, el período anterior de una tarjeta podía quedar incompleto. Solo se actualiza la búsqueda guardada si era exactamente la anterior por defecto.
+
+### 15. Estilo sobrio (2026-12-09)
+Sin emojis ni íconos en cuadrados de color, sin barras laterales de color ni degradados. El color se reserva para identificar cada tarjeta y la cuenta. Las categorías puestas por IA se marcan con ✦.

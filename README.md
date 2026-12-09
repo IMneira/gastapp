@@ -1,15 +1,18 @@
 # GastApp
 
-App web personal (PWA) que lee los correos de notificación del Banco de Chile en Gmail y te dice, cada día, cuánto crédito usaste en cada tarjeta para que apartes ese dinero y pagues a fin de mes sin sorpresas. También muestra los gastos de la cuenta corriente y, con IA, en qué categorías gastas.
+App web personal (PWA) que lee los correos de notificación del Banco de Chile en Gmail y te muestra cuánto gastas, en qué y con qué medio de pago: cada tarjeta de crédito por separado (con su período de facturación) y la cuenta corriente.
 
 **App publicada:** https://imneira.github.io/gastapp/
 
 ## Qué hace
 
-- **Hoy:** el monto por apartar hoy, una tarjeta-resumen por cada tarjeta de crédito (con su color y nombre), botón para apartar por tarjeta o todo junto, y las compras en dólares aparte (nunca se suman a los pesos).
-- **Mes:** total usado y cuánto falta por apartar por tarjeta, gráfico "En qué gastaste" por categoría (filtro Todo / Crédito / Cuenta cte.) y lista de días pendientes.
-- **Cuenta:** cargos y abonos de la cuenta corriente agrupados por día.
-- **Ajustes:** tarjetas (nombre y color), cuenta Google, categorías con IA y datos y privacidad.
+- **Resumen:** total gastado de Hoy, la Semana o el Mes, desglose por origen (cada tarjeta y la cuenta corriente), cada tarjeta en su período de facturación actual y el gráfico "En qué gastaste" por categoría, con filtro por origen.
+- **Movimientos:** todos los movimientos agrupados por día, con búsqueda y filtros por origen, US$ y categoría. Al tocar uno se ven sus datos, se cambia la categoría o se marca en cuotas.
+- **Detalle de tarjeta:** lo gastado en el período (entre cierre y cierre), las cuotas que caen en él, lo que queda en cuotas por pagar y los períodos anteriores ("Facturado").
+- **Ajustes:** tarjetas y cuentas (nombre, color, día de cierre y de pago), cuenta Google, categorías con IA, moneda y datos.
+- La primera vez, una configuración guiada de 3 pasos.
+
+Las compras en dólares se suman aparte (US$) y se muestra un equivalente aproximado en pesos (≈) con el dólar observado del Banco Central, obtenido de [mindicador.cl](https://mindicador.cl). Si no se puede obtener, se usa el último valor guardado o uno manual.
 
 ## Cómo funciona
 
@@ -20,9 +23,10 @@ Gmail (correos de enviodigital@bancochile.cl)
 parser.js ── extrae tipo, monto, tarjeta/cuenta, comercio y fecha
    │
    ▼
-localStorage del teléfono ──► pantallas Hoy / Mes / Cuenta
+localStorage del teléfono ──► Resumen / Movimientos / detalle de tarjeta
    │
-   └─► (opcional) Gemini: solo nombres de comercio → categoría
+   ├─► (opcional) Gemini: solo nombres de comercio → categoría
+   └─► mindicador.cl: dólar observado del día (≈ en pesos)
 ```
 
 No hay servidor. Todo corre en el navegador y los datos quedan solo en el teléfono.
@@ -31,9 +35,9 @@ No hay servidor. Todo corre en el navegador y los datos quedan solo en el teléf
 |---|---|
 | `movs` | Movimientos leídos de los correos |
 | `vistos` | Ids de correos ya revisados (para no leerlos dos veces) |
-| `apartados` | Por día: cuánto apartaste en cada tarjeta |
+| `cuotas` | Compras que marcaste en cuotas: número, valor cuota y primer período |
 | `cats` | Categoría por comercio (`m: true` si la corregiste a mano) |
-| `cfg` | Configuración: Client ID, búsqueda, tarjetas, colores, API key de Gemini, etc. |
+| `cfg` | Configuración: Client ID, búsqueda, tarjetas, colores, días de cierre y pago, tipo de cambio, API key de Gemini, etc. |
 | `tok` | Sesión de Gmail (1 hora, solo lectura) para sincronizar al abrir la app |
 
 ## 1. Conectar Gmail
@@ -42,7 +46,7 @@ No hay servidor. Todo corre en el navegador y los datos quedan solo en el teléf
 2. Habilita la **Gmail API** (APIs y servicios → Biblioteca).
 3. En [Google Auth Platform](https://console.cloud.google.com/auth/overview) crea la pantalla de consentimiento: público *Externo*, estado *Prueba* y agrégate como usuario de prueba en [Público](https://console.cloud.google.com/auth/audience).
 4. En [Clientes](https://console.cloud.google.com/auth/clients) crea un **ID de cliente de OAuth** de tipo *Aplicación web*, con origen de JavaScript autorizado `https://imneira.github.io`.
-5. En la app: **Ajustes → Cuenta Google → Avanzado**, pega el Client ID (el que termina en `.apps.googleusercontent.com`) y toca **Conectar**.
+5. En la app (configuración guiada o **Ajustes → Cuenta Google**), pega el Client ID (el que termina en `.apps.googleusercontent.com`) y toca **Conectar**.
 
 Al entrar, Google muestra "Google no verificó esta app". Es normal: la app es tuya y está en modo prueba.
 
@@ -71,7 +75,7 @@ Cada comercio se consulta **una sola vez** y se guarda en `cats`. Si corriges un
 
 ### Cuándo se ejecuta
 
-Después de cada sincronización, al abrir la app si quedan comercios pendientes, o con **Categorizar ahora** en Ajustes.
+Después de cada sincronización, al abrir la app si quedan comercios pendientes, o con **Categorizar ahora** en Ajustes. Las categorías puestas por la IA llevan ✦; si cambias una, el aviso ofrece Deshacer, y con **Dejar que la IA decida** vuelve a quedar en manos de la IA.
 
 ### Modelo y límites
 
@@ -102,8 +106,8 @@ Lo ya categorizado antes de un error queda guardado.
 
 ## Desarrollo
 
-- Archivos: `index.html` (estructura y estilos con tokens CSS claro/oscuro), `app.js` (pantallas, sincronización e IA), `parser.js` (lectura de correos), `sw.js` (funcionamiento sin conexión).
+- Archivos: `index.html` (estructura y estilos con tokens CSS claro/oscuro), `app.js` (pantallas, sincronización e IA), `modelo.js` (períodos, totales y cuotas, sin dependencias), `parser.js` (lectura de correos), `sw.js` (funcionamiento sin conexión).
 - Servir localmente: `python3 -m http.server 8000` y abrir `http://localhost:8000`. Para conectar Gmail en local, agrega ese origen al Client ID.
-- Pruebas del parseo: `node test/parser.test.js`.
+- Pruebas: `node test/parser.test.js` (parseo) y `node test/modelo.test.js` (períodos de facturación, totales y cuotas).
 - Para probar sin Gmail: en la consola del navegador, `cargarDemo()`.
 - Publicación: cada push a `main` se publica en GitHub Pages. Al cambiar archivos, sube `APP_VERSION` en `app.js`, el `?v=` de los scripts en `index.html` y la versión de caché en `sw.js`, y anota el cambio en `CHANGELOG.md`.

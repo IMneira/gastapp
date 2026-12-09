@@ -2,6 +2,21 @@
 
 Formato: versión, fecha y qué cambió. La versión está en `APP_VERSION` (`app.js`).
 
+## 3.0.0 · 2026-12-09
+- Nuevo enfoque en gastos: se elimina "apartar" por completo (también sus datos guardados).
+- Pestañas Resumen (Hoy / Semana / Mes, total, por origen, tarjetas en su período y "En qué gastaste" con filtro por origen), Movimientos (búsqueda, filtros por origen, US$ y categoría, agrupado por día) y Ajustes.
+- Detalle de tarjeta con período de facturación (día de cierre y de pago), "Gastado en este período" y "Facturado" para períodos anteriores.
+- Compras en cuotas: se marcan en la compra y cada período suma su cuota.
+- US$ sumados aparte con equivalente ≈ en pesos según el dólar observado (mindicador.cl) o un valor manual. Nueva sección Ajustes → Moneda.
+- Configuración guiada de 3 pasos la primera vez.
+- Sincronización: estado tocable, botón ↻, aviso de datos viejos y "N movimientos nuevos · Ver".
+- Errores más claros, con el detalle técnico plegado.
+- Categorías: ✦ en las puestas por IA, Deshacer al cambiar una y "Dejar que la IA decida".
+- Ajustes guarda al escribir y muestra "Guardado ✓"; agregar y quitar tarjetas; nombre de la cuenta corriente.
+- Búsqueda en Gmail por defecto: 100 días.
+- Estilo más sobrio: sin emojis ni íconos en cuadros de color.
+- Pruebas de períodos, totales y cuotas (`test/modelo.test.js`).
+
 ## 2.3.0 · 2026-12-08
 - Ajustes pasa a ser un menú (Tarjetas, Cuenta Google, Categorías con IA, Datos y privacidad) con una subpantalla por sección y botón Volver.
 - Se quitan "Probar con un correo" y "Cargar datos de ejemplo" de la interfaz.
